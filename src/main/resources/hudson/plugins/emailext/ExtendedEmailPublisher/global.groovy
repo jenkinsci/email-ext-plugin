@@ -85,7 +85,7 @@ f.section(title: _("Extended E-mail Notification")) {
   f.entry(field: "debugMode", title: _("Enable Debug Mode"), help: "/plugin/email-ext/help/globalConfig/debugMode.html") {
     f.checkbox()
   }
-  f.entry(field: "adminRequiredForTemplateTesting",title: _("Require Administrator for Template Testing"), help: "/plugin/email-ext/help/globalConfig/requireAdmin.html") {
+  f.entry(field: "adminRequiredForTemplateTesting",title: _("Require Overall/Manage for Template Testing"), help: "/plugin/email-ext/help/globalConfig/requireAdmin.html") {
     f.checkbox()
   }
   f.entry(field: "watchingEnabled", title: _("Enable watching for jobs"), help: "/plugin/email-ext/help/globalConfig/watching.html") {
