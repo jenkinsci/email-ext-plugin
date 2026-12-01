@@ -203,6 +203,12 @@ public class EmailExtWatchAction implements Action {
             Object json = req.getSubmittedForm().get("triggers");
             List<EmailTrigger> triggers = req.bindJSONToList(EmailTrigger.class, json);
 
+            if (triggers.stream().anyMatch(EmailTrigger::hasAttachmentPattern)) {
+                // Attachments are read from the build workspace, so configuring a pattern
+                // requires workspace access, not just the ability to view the job.
+                project.checkPermission(Item.WORKSPACE);
+            }
+
             Mailer.UserProperty mailerProperty = getMailerProperty();
 
             if (mailerProperty != null) {

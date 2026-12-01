@@ -40,6 +40,8 @@ import hudson.plugins.emailext.plugins.content.EmailExtScript;
 import hudson.plugins.emailext.plugins.content.TriggerNameContent;
 import hudson.plugins.emailext.watching.EmailExtWatchAction;
 import hudson.plugins.emailext.watching.EmailExtWatchJobProperty;
+import hudson.security.ACL;
+import hudson.security.ACLContext;
 import hudson.tasks.BuildStepMonitor;
 import hudson.tasks.MailMessageIdAction;
 import hudson.tasks.Mailer;
@@ -102,6 +104,7 @@ import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.Stapler;
 import org.kohsuke.stapler.StaplerRequest2;
+import org.springframework.security.core.AuthenticationException;
 
 /**
  * {@link Publisher} that sends notification e-mail.
@@ -581,13 +584,56 @@ public class ExtendedEmailPublisher extends Notifier {
                     EmailExtWatchAction.UserProperty prop = user.getProperty(EmailExtWatchAction.UserProperty.class);
                     Mailer.UserProperty mailerProperty = user.getProperty(Mailer.UserProperty.class);
                     if (prop != null && mailerProperty != null) {
+                        // Re-check workspace permission at build time.
+                        // Publisher-level patterns (attachmentsPattern / inlineAttachmentsPattern)
+                        // are applied to every email by createMail(), so if the publisher carries
+                        // one and the watcher lacks Item.WORKSPACE on the building project, the
+                        // entire watcher must be skipped.
+                        // Trigger-level patterns only affect that single trigger's email, so only
+                        // those specific triggers are removed; attachment-free triggers may still fire.
+                        boolean publisherNeedsWorkspace = StringUtils.isNotBlank(attachmentsPattern)
+                                || StringUtils.isNotBlank(inlineAttachmentsPattern);
+                        boolean anyTriggerNeedsWorkspace =
+                                prop.getTriggers().stream().anyMatch(EmailTrigger::hasAttachmentPattern);
+
                         // Re-sanitize even though this is only ever saved through
                         // EmailExtWatchAction#doConfigSubmit: triggers persisted before that
                         // sanitization existed (SECURITY-3819) must not bypass it at execution time.
-                        List<EmailTrigger> triggers =
+                        List<EmailTrigger> triggersToProcess =
                                 EmailExtWatchAction.sanitizeTriggers(prop.getTriggers(), mailerProperty.getAddress());
+                        if (publisherNeedsWorkspace || anyTriggerNeedsWorkspace) {
+                            try (ACLContext ignored = ACL.as(user)) {
+                                if (!build.getParent().hasPermission(Item.WORKSPACE)) {
+                                    listener.getLogger()
+                                            .println("Skipping workspace attachment patterns for watcher '"
+                                                    + user.getDisplayName() + "': no "
+                                                    + Item.WORKSPACE.name + " permission on "
+                                                    + build.getParent().getFullName());
+                                    if (publisherNeedsWorkspace) {
+                                        // Every email would embed workspace files — skip whole watcher.
+                                        continue;
+                                    }
+                                    // Only some triggers carry patterns — filter those out, retain the rest.
+                                    List<EmailTrigger> filtered = new ArrayList<>();
+                                    for (EmailTrigger t : triggersToProcess) {
+                                        if (!t.hasAttachmentPattern()) {
+                                            filtered.add(t);
+                                        }
+                                    }
+                                    triggersToProcess = filtered;
+                                    if (triggersToProcess.isEmpty()) {
+                                        continue;
+                                    }
+                                }
+                            } catch (AuthenticationException x) {
+                                listener.getLogger()
+                                        .println("Skipping watcher '" + user.getDisplayName()
+                                                + "': authentication failure: " + x.getMessage());
+                                continue;
+                            }
+                        }
                         final Multimap<String, EmailTrigger> watcherTriggered = ArrayListMultimap.create();
-                        for (EmailTrigger trigger : triggers) {
+                        for (EmailTrigger trigger : triggersToProcess) {
                             if (trigger.isPreBuild() == forPreBuild && trigger.trigger(build, listener)) {
                                 String tName = trigger.getDescriptor().getDisplayName();
                                 watcherTriggered.put(tName, trigger);
