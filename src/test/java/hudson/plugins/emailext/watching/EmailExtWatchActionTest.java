@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -32,11 +33,15 @@ import hudson.tasks.Mailer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 import jenkins.model.Jenkins;
 import net.sf.json.JSONObject;
 import org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SecureGroovyScript;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
@@ -45,6 +50,7 @@ import org.jvnet.mock_javamail.Mailbox;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
 import org.mockito.MockedStatic;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * Tests the class {@link EmailExtWatchAction}.
@@ -67,7 +73,10 @@ class EmailExtWatchActionTest {
         j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
                 .grant(Jenkins.READ, Item.READ)
                 .everywhere()
-                .to("alice"));
+                .to("alice")
+                .grant(Jenkins.READ, Item.READ, Item.WORKSPACE)
+                .everywhere()
+                .to("bob"));
     }
 
     /**
@@ -606,6 +615,58 @@ class EmailExtWatchActionTest {
             assertTrue(log.stream().anyMatch(line -> line.contains("Email was triggered for watcher 'alice'")));
 
             assertEquals(0, Mailbox.get("attacker@example.org").size());
+        }
+    }
+
+    /**
+     * {username, attachmentsPattern, inlineAttachmentsPattern, expectAllowed}. Only "bob" has
+     * {@code Item.WORKSPACE}; "alice" has {@code Item.READ} only (see {@link #setUp}).
+     */
+    private static Stream<Arguments> attachmentsPatternPermissionCases() {
+        return Stream.of(
+                Arguments.of("alice", "", "", true),
+                Arguments.of("alice", "**", "", false),
+                Arguments.of("alice", "", "**", false),
+                Arguments.of("bob", "**", "", true),
+                Arguments.of("bob", "", "**", true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("attachmentsPatternPermissionCases")
+    @Issue("SECURITY-4149")
+    void testDoConfigSubmit_AttachmentsPatternRequiresWorkspace(
+            String username, String attachmentsPattern, String inlineAttachmentsPattern, boolean expectAllowed)
+            throws Exception {
+        setupWatchingEnabled(true);
+
+        User user = User.getById(username, true);
+        try (ACLContext ctx = ACL.as(user)) {
+            user.addProperty(new Mailer.UserProperty(username + "@example.com"));
+
+            StaplerRequest2 req = mock(StaplerRequest2.class);
+            StaplerResponse2 rsp = mock(StaplerResponse2.class);
+            JSONObject form = new JSONObject();
+            when(req.getSubmittedForm()).thenReturn(form);
+
+            List<EmailTrigger> triggers = new ArrayList<>();
+            EmailTrigger trigger =
+                    new AlwaysTrigger(Collections.emptyList(), "", "", "", "", attachmentsPattern, 0, "");
+            if (!inlineAttachmentsPattern.isEmpty()) {
+                trigger.setInlineAttachmentsPattern(inlineAttachmentsPattern);
+            }
+            triggers.add(trigger);
+            when(req.bindJSONToList(EmailTrigger.class, form.get("triggers"))).thenReturn(triggers);
+
+            if (expectAllowed) {
+                action.doConfigSubmit(req, rsp);
+                assertTrue(action.isWatching(user));
+                verify(rsp).sendRedirect(project.getAbsoluteUrl());
+            } else {
+                assertThrows(AccessDeniedException.class, () -> action.doConfigSubmit(req, rsp));
+                assertFalse(action.isWatching(user));
+                EmailExtWatchAction.UserProperty userProp = user.getProperty(EmailExtWatchAction.UserProperty.class);
+                assertTrue(userProp == null || userProp.getTriggers().isEmpty());
+            }
         }
     }
 }
