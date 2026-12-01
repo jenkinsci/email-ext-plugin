@@ -219,7 +219,14 @@ public class EmailRecipientUtils {
                 String check = tokens.nextToken().trim();
                 descriptor.debug(
                         listener.getLogger(), "Checking '%s' against '%s' to see if they are allowed", userName, check);
-                if (userName.endsWith(check)) {
+
+                boolean allowed;
+                allowed = check.startsWith("@")
+                        // Exact domain
+                        ? userName.endsWith(check)
+                        // Exact domain or sub-domain
+                        : (userName.endsWith("@" + check) || userName.endsWith("." + check));
+                if (allowed) {
                     return true;
                 }
             }
