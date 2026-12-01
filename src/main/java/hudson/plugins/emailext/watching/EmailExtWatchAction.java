@@ -4,6 +4,7 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.model.AbstractProject;
 import hudson.model.Action;
+import hudson.model.Descriptor;
 import hudson.model.Item;
 import hudson.model.User;
 import hudson.model.UserPropertyDescriptor;
@@ -61,6 +62,17 @@ public class EmailExtWatchAction implements Action {
             this.projectName = projectName;
         }
 
+        /**
+         * The account-config form has no field for these triggers; they are only ever set through
+         * {@link EmailExtWatchAction#doConfigSubmit}. The descriptor's {@code newInstance} always
+         * returns {@code null} to block that entry point, so the default reconfiguration (which
+         * delegates to it) would otherwise drop this property on every account-settings save.
+         */
+        @Override
+        public UserProperty reconfigure(StaplerRequest2 req, JSONObject form) throws Descriptor.FormException {
+            return this;
+        }
+
         @Extension
         public static final class DescriptorImpl extends UserPropertyDescriptor {
 
@@ -76,15 +88,12 @@ public class EmailExtWatchAction implements Action {
 
             @Override
             public UserProperty newInstance(User user) {
-                return new UserProperty("", null);
+                return null;
             }
 
-            @NonNull
             @Override
             public UserProperty newInstance(StaplerRequest2 req, @NonNull JSONObject json) throws FormException {
-                List<EmailTrigger> triggers =
-                        req != null ? req.bindJSONToList(EmailTrigger.class, json) : Collections.emptyList();
-                return new UserProperty("", triggers);
+                return null;
             }
         }
     }
@@ -194,29 +203,54 @@ public class EmailExtWatchAction implements Action {
             Object json = req.getSubmittedForm().get("triggers");
             List<EmailTrigger> triggers = req.bindJSONToList(EmailTrigger.class, json);
 
-            List<EmailTrigger> unwatchable = new ArrayList<>();
-            for (EmailTrigger trigger : triggers) {
-                if (!trigger.getDescriptor().isWatchable()) {
-                    unwatchable.add(trigger);
-                }
-            }
-
-            triggers.removeAll(unwatchable);
-
             Mailer.UserProperty mailerProperty = getMailerProperty();
 
             if (mailerProperty != null) {
                 // override so that the emails only get sent to them.
-                for (EmailTrigger trigger : triggers) {
-                    trigger.getEmail().setRecipientList(mailerProperty.getAddress());
-                    trigger.getEmail().getRecipientProviders().clear();
-                }
+                List<EmailTrigger> sanitized = sanitizeTriggers(triggers, mailerProperty.getAddress());
 
                 startWatching();
-                user.addProperty(new UserProperty(project.getFullName(), triggers));
+                user.addProperty(new UserProperty(project.getFullName(), sanitized));
             }
         }
         rsp.sendRedirect(project.getAbsoluteUrl());
+    }
+
+    /**
+     * Drops any trigger whose descriptor is not {@code isWatchable()}; only watchable triggers may be
+     * configured by a watcher, whether through the job's watch form or a user's own account config.
+     */
+    private static List<EmailTrigger> restrictToWatchableTriggers(List<EmailTrigger> triggers) {
+        List<EmailTrigger> watchable = new ArrayList<>();
+        for (EmailTrigger trigger : triggers) {
+            if (trigger.getDescriptor().isWatchable()) {
+                watchable.add(trigger);
+            }
+        }
+        return watchable;
+    }
+
+    /**
+     * Forces every trigger's email to the given address and drops any recipient providers, so a
+     * watcher can never configure a trigger to email anyone but themselves.
+     */
+    private static void restrictRecipients(List<EmailTrigger> triggers, String address) {
+        for (EmailTrigger trigger : triggers) {
+            trigger.getEmail().setRecipientList(address);
+            trigger.getEmail().getRecipientProviders().clear();
+        }
+    }
+
+    /**
+     * Restricts triggers to what a watcher may safely persist or have executed: watchable triggers
+     * whose email goes only to the given address, with no recipient providers. Applied both when a
+     * watcher saves their triggers and whenever they are executed for a build, so triggers persisted
+     * before this restriction existed cannot bypass it.
+     */
+    public static List<EmailTrigger> sanitizeTriggers(List<EmailTrigger> triggers, String address) {
+        List<EmailTrigger> watchable = restrictToWatchableTriggers(triggers);
+        restrictRecipients(watchable, address);
+        return watchable;
     }
 
     public void startWatching() throws IOException {
