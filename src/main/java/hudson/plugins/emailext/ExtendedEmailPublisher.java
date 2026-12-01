@@ -42,6 +42,7 @@ import hudson.plugins.emailext.watching.EmailExtWatchAction;
 import hudson.plugins.emailext.watching.EmailExtWatchJobProperty;
 import hudson.tasks.BuildStepMonitor;
 import hudson.tasks.MailMessageIdAction;
+import hudson.tasks.Mailer;
 import hudson.tasks.Notifier;
 import hudson.tasks.Publisher;
 import jakarta.mail.Address;
@@ -578,9 +579,15 @@ public class ExtendedEmailPublisher extends Notifier {
                 User user = User.getById(u, false);
                 if (user != null) {
                     EmailExtWatchAction.UserProperty prop = user.getProperty(EmailExtWatchAction.UserProperty.class);
-                    if (prop != null) {
+                    Mailer.UserProperty mailerProperty = user.getProperty(Mailer.UserProperty.class);
+                    if (prop != null && mailerProperty != null) {
+                        // Re-sanitize even though this is only ever saved through
+                        // EmailExtWatchAction#doConfigSubmit: triggers persisted before that
+                        // sanitization existed (SECURITY-3819) must not bypass it at execution time.
+                        List<EmailTrigger> triggers =
+                                EmailExtWatchAction.sanitizeTriggers(prop.getTriggers(), mailerProperty.getAddress());
                         final Multimap<String, EmailTrigger> watcherTriggered = ArrayListMultimap.create();
-                        for (EmailTrigger trigger : prop.getTriggers()) {
+                        for (EmailTrigger trigger : triggers) {
                             if (trigger.isPreBuild() == forPreBuild && trigger.trigger(build, listener)) {
                                 String tName = trigger.getDescriptor().getDisplayName();
                                 watcherTriggered.put(tName, trigger);
