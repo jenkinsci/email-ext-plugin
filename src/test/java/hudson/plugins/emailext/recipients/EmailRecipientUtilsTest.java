@@ -4,8 +4,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.EnvVars;
+import hudson.model.TaskListener;
 import hudson.model.User;
 import hudson.plugins.emailext.EmailRecipientUtils;
 import hudson.plugins.emailext.ExtendedEmailPublisher;
@@ -395,6 +398,46 @@ class EmailRecipientUtilsTest {
         } finally {
             ExtendedEmailPublisher.descriptor().setDefaultSuffix(null);
         }
+    }
+
+    @Test
+    void testIsAllowedDomain_bareDomainMatchesDomainAndSubdomains() {
+        // "domain" (no leading @) -> the domain itself or any subdomain should be allowed
+        ExtendedEmailPublisher.descriptor().setAllowedDomains("disney.com");
+
+        assertTrue(
+                EmailRecipientUtils.isAllowedDomain("mickey@disney.com", TaskListener.NULL),
+                "mickey@disney.com is on the allowed domain and should be allowed");
+        assertTrue(
+                EmailRecipientUtils.isAllowedDomain("minnie@sub.disney.com", TaskListener.NULL),
+                "a subdomain of the allowed domain should be allowed");
+        assertTrue(
+                EmailRecipientUtils.isAllowedDomain("goofy@sub.sub.disney.com", TaskListener.NULL),
+                "a nested subdomain of the allowed domain should be allowed");
+
+        assertFalse(
+                EmailRecipientUtils.isAllowedDomain("mickey@attackerdisney.com", TaskListener.NULL),
+                "attackerdisney.com is not disney.com and must not be allowed");
+        assertFalse(
+                EmailRecipientUtils.isAllowedDomain("donald@foo.com", TaskListener.NULL),
+                "an unrelated domain must not be allowed");
+    }
+
+    @Test
+    void testIsAllowedDomain_atPrefixMatchesExactDomainOnly() {
+        // "@domain" -> exact domain only, no subdomains
+        ExtendedEmailPublisher.descriptor().setAllowedDomains("@disney.com");
+
+        assertTrue(
+                EmailRecipientUtils.isAllowedDomain("mickey@disney.com", TaskListener.NULL),
+                "mickey@disney.com matches the exact allowed domain and should be allowed");
+
+        assertFalse(
+                EmailRecipientUtils.isAllowedDomain("minnie@sub.disney.com", TaskListener.NULL),
+                "subdomains must not be allowed when the domain is specified with a leading @");
+        assertFalse(
+                EmailRecipientUtils.isAllowedDomain("mickey@attackerdisney.com", TaskListener.NULL),
+                "attackerdisney.com is not disney.com and must not be allowed");
     }
 
     // Test helper:
