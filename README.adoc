@@ -124,7 +124,7 @@ To see what conditions must be met for this plugin to send an email, click on th
 
 ==== Extended Email Publisher Triggers
 
-The following triggers are available as part of the Extended Email Publisher plugin, other plugins can provide triggers as well, through the extension point defined in the Extended Email Publisher:
+The following triggers are available as part of the Extended Email Publisher plugin; other plugins can provide triggers as well, through the extension point defined in the Extended Email Publisher:
 
 Aborted:: An email will be sent if the build status is "Aborted". A build is aborted via the UI or API, but normally requires some sort of user intervention to occur. An aborted build is stopped during its execution.
 Always:: Always triggers an email after the build, regardless of the status of the build.
@@ -134,13 +134,13 @@ Failure - Any:: An email will be sent any time the build fails.  If the "Failure
 Failure - 1st:: An email will be sent when the build status changes from "Success" to "Failure".
 Failure - 2nd:: An email will be sent when the build fails twice in a row after a successful build.
 Failure - Still:: An email will be sent if the build status is "Failure" for two or more builds in a row.
-Failure - X:: An email will be sent when the build fails X times in a row after a successful build
+Failure - X:: An email will be sent when the build fails X times in a row after a successful build.
 Fixed:: An email will be sent when the build status changes from "Failure" or "Unstable" to "Success".
-Not Built:: An email will be sent if the build status is "Not Built". This status code is used in a multi-stage build (like maven2) where a problem in earlier stage prevented later stages from building.
+Not Built:: An email will be sent if the build status is "Not Built". This status code is used in a multi-stage build (like maven2) where a problem in an earlier stage prevented later stages from building.
 Script - After Build:: Allows the user to define a script that is executed to determine if an email should be sent *AFTER* the build occurs. The last line of the script should resolve to true to send an email, or false to not send an email. See <<script_trigger_options>> below for parameters available to the script.
 Script - Before Build:: Allows the user to define a script that is executed to determine if an email should be sent *BEFORE* the build occurs. The last line of the script should resolve to true to send an email, or false to not send an email. See <<script_trigger_options>> below for parameters available to the script.
 Status Changed:: An email will be sent if the build status changes.
-Success::  An email will be sent if the build status is "Successful". If the "Fixed" trigger is configured, and the previous build status was "Failure" or "Unstable", then the "Fixed" trigger will send an email instead.
+Success::  An email will be sent if the build status is "Success". If the "Fixed" trigger is configured, and the previous build status was "Failure" or "Unstable", then the "Fixed" trigger will send an email instead.
 Test Improvement:: An email will be sent any time there is an improvement. A build is considered to have improved whenever it has fewer test failures than the previous build. If the current failure count went to 0 (no more test failures) this trigger will NOT send an email.
 Test Regression:: An email will be sent any time there is a regression. A build is considered to regress whenever it has more failures than the previous build, or if there are new tests that failed.
 Unstable (Test Failures)::  An email will be sent any time the build is unstable. A build is unstable if there are test failures, but all the build steps completed successfully. If the "Unstable - Still" trigger is configured, and the previous build status was "Unstable", then the "Unstable - Still" trigger will send an email instead.
@@ -159,17 +159,19 @@ Include Culprits:: If this recipient provider _and_ the *Developers* recipient p
 Previous:: Add this recipient provider to send an email to the culprits, requestor and developers of the previous build(s).
 Advanced:: Configure properties at a per-trigger level:
  Recipient List::: A comma (or whitespace) separated list of email addresses that should receive this email when it is triggered. This list is appended to the *Project Recipient List* described above.
++
 **Using the `${FILE}` token**
-
++
 The `${FILE}` token reads recipient addresses from a file located in the build workspace.
-
++
 If the specified file does not exist at the time the email is generated, the token will expand to an empty or invalid value and no recipients may be resolved. This can cause the email step to be skipped.
-
++
 Best practices:
-
++
 * Ensure the file is created earlier in the build before email-ext executes.
 * Prefer relative paths (e.g. `${FILE,path="commit_authors.txt"}`) instead of absolute workspace paths.
 * Configure fallback static recipients or additional recipient providers when dynamic recipient resolution may produce no results.
+
  Subject::: Specify the subject line of the selected email.
  Content::: Specify the body of the selected email.
 
@@ -202,7 +204,7 @@ build.result.toString().equals('FAILURE') && build.hasParticipant(User.get('mick
 
 [source,groovy]
 ----
-// only send an email if the word {{ERROR}} is found in build logs
+// only send an email if the word ERROR is found in build logs
 build.logFile.text.readLines().any { it =~ /.*ERROR.*/ }
 ----
 
