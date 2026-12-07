@@ -28,8 +28,6 @@ public class RequesterRecipientProvider extends RecipientProvider {
     @DataBoundConstructor
     public RequesterRecipientProvider() {}
 
-
-
     @Override
     public void addRecipients(
             final ExtendedEmailPublisherContext context,
@@ -93,7 +91,6 @@ public class RequesterRecipientProvider extends RecipientProvider {
 
         addUserTriggeringTheBuild(cur, to, cc, bcc, env, context, debug);
     }
-
 
     private static void addUserTriggeringTheBuild(
             Run<?, ?> run,

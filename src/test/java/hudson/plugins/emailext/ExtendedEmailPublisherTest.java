@@ -1,10 +1,7 @@
 package hudson.plugins.emailext;
 
-
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import hudson.model.CauseAction;
-import hudson.model.Cause;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
@@ -15,7 +12,9 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
+import hudson.model.Cause;
 import hudson.model.Cause.UserIdCause;
+import hudson.model.CauseAction;
 import hudson.model.Descriptor;
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
@@ -773,7 +772,6 @@ class ExtendedEmailPublisherTest {
         assertEquals("Boom goes the dynamite.", plainText, "Body content should match the configured trigger content");
     }
 
-
     @Test
     @Issue("1614")
     void requesterFallsBackToUpstreamBuildUser() throws Exception {
@@ -800,17 +798,13 @@ class ExtendedEmailPublisherTest {
         trigger.setEmail(email);
         publisher.getConfiguredTriggers().add(trigger);
 
-        FreeStyleBuild downstream = project.scheduleBuild2(
-                0,
-                new CauseAction(new Cause.UpstreamCause(original))
-        ).get();
+        FreeStyleBuild downstream = project.scheduleBuild2(0, new CauseAction(new Cause.UpstreamCause(original)))
+                .get();
 
         j.assertBuildStatusSuccess(downstream);
 
         assertEquals(1, Mailbox.get("alice-upstream@example.com").size());
     }
-
-
 
     @Test
     @Issue("1614")
@@ -826,19 +820,21 @@ class ExtendedEmailPublisherTest {
         email.addRecipientProvider(new RequesterRecipientProvider());
 
         SuccessTrigger trigger = new SuccessTrigger(
-                recProviders, "$DEFAULT_RECIPIENTS", "$DEFAULT_REPLYTO",
-                "$DEFAULT_SUBJECT", "$DEFAULT_CONTENT", "", 0, "project");
+                recProviders,
+                "$DEFAULT_RECIPIENTS",
+                "$DEFAULT_REPLYTO",
+                "$DEFAULT_SUBJECT",
+                "$DEFAULT_CONTENT",
+                "",
+                0,
+                "project");
 
         trigger.setEmail(email);
         publisher.getConfiguredTriggers().add(trigger);
 
         FreeStyleBuild rebuild = project.scheduleBuild2(
-                0,
-                new CauseAction(
-                        new UserIdCause("rahul"),
-                        new Cause.UpstreamCause(original)
-                )
-        ).get();
+                        0, new CauseAction(new UserIdCause("rahul"), new Cause.UpstreamCause(original)))
+                .get();
 
         j.assertBuildStatusSuccess(rebuild);
 
