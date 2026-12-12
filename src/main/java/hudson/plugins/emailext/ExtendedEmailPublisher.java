@@ -134,39 +134,67 @@ public class ExtendedEmailPublisher extends Notifier {
     /**
      * A comma-separated list of email recipient that will be used for every
      * theTrigger.
+     *
+     * @deprecated Use {@link #getRecipientList()} and its setter. The field is public only for plugins that still use it.
      */
-    private String recipientList = "";
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String recipientList = "";
 
     /**
      * This is the list of email theTriggers that the project has configured
+     *
+     * @deprecated Use {@link #getConfiguredTriggers()} and its setter. The field is public only for plugins that still use it.
      */
-    private List<EmailTrigger> configuredTriggers = new ArrayList<>();
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public List<EmailTrigger> configuredTriggers = new ArrayList<>();
 
     /**
      * The contentType of the emails for this project (text/html, text/plain, etc).
+     *
+     * @deprecated Use {@link #getContentType()} and its setter. The field is public only for plugins that still use it.
      */
-    private String contentType;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String contentType;
 
     /**
      * The default subject of the emails for this project.
      * ($PROJECT_DEFAULT_SUBJECT)
+     *
+     * @deprecated Use {@link #getDefaultSubject()} and its setter. The field is public only for plugins that still use it.
      */
-    private String defaultSubject;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String defaultSubject;
 
     /**
      * The default body of the emails for this project. ($PROJECT_DEFAULT_BODY)
+     *
+     * @deprecated Use {@link #getDefaultContent()} and its setter. The field is public only for plugins that still use it.
      */
-    private String defaultContent;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String defaultContent;
 
     /**
      * The project wide set of attachments.
+     *
+     * @deprecated Use {@link #getAttachmentsPattern()} and its setter. The field is public only for plugins that still use it.
      */
-    private String attachmentsPattern;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String attachmentsPattern;
 
     /**
      * The project wide set of inline attachments.
+     *
+     * @deprecated Use {@link #getInlineAttachmentsPattern()} and its setter. The field is public only for plugins that still use it.
      */
-    private String inlineAttachmentsPattern;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String inlineAttachmentsPattern;
 
     /**
      * The project's pre-send script.
@@ -182,41 +210,75 @@ public class ExtendedEmailPublisher extends Notifier {
 
     /**
      * True to attach the log from the build to the email.
+     *
+     * @deprecated Use {@link #isAttachBuildLog()} and its setter. The field is public only for plugins that still use it.
      */
-    private boolean attachBuildLog;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public boolean attachBuildLog;
 
     /**
      * True to compress the log from the build before attaching to the email
+     *
+     * @deprecated Use {@link #isCompressBuildLog()} and its setter. The field is public only for plugins that still use it.
      */
-    private boolean compressBuildLog;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public boolean compressBuildLog;
 
     /**
      * Reply-To value for the e-mail
+     *
+     * @deprecated Use {@link #getReplyTo()} and its setter. The field is public only for plugins that still use it.
      */
-    private String replyTo;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String replyTo;
 
     /**
      * From value for the e-mail
+     *
+     * @deprecated Use {@link #getFrom()} and its setter. The field is public only for plugins that still use it.
      */
-    private String from;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public String from;
 
     /**
      * If true, save the generated email content to email-ext-message.[txt|html]
+     *
+     * @deprecated Use {@link #isSaveOutput()} and its setter. The field is public only for plugins that still use it.
      */
-    private boolean saveOutput = false;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public boolean saveOutput = false;
 
     /**
      * If true, disables the publisher from running.
+     *
+     * @deprecated Use {@link #isDisabled()} and its setter. The field is public only for plugins that still use it.
      */
-    private boolean disabled = false;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public boolean disabled = false;
 
-    /* If true, will check for throttling limits before sending email */
-    private boolean throttlingEnabled = false;
+    /**
+     * If true, will check for throttling limits before sending email
+     *
+     * @deprecated Use {@link #isThrottlingEnabled()} and its setter. The field is public only for plugins that still use it.
+     */
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public boolean throttlingEnabled = false;
 
     /**
      * How to theTrigger the email if the project is a matrix project.
+     *
+     * @deprecated Use {@link #getMatrixTriggerMode()} and its setter. The field is public only for plugins that still use it.
      */
-    private MatrixTriggerMode matrixTriggerMode;
+    @Deprecated
+    @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
+    public MatrixTriggerMode matrixTriggerMode;
 
     public ExtendedEmailPublisher() {}
 
