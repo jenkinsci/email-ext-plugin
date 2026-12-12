@@ -12,7 +12,9 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
+import hudson.model.Cause;
 import hudson.model.Cause.UserIdCause;
+import hudson.model.CauseAction;
 import hudson.model.Descriptor;
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
@@ -768,6 +770,82 @@ class ExtendedEmailPublisherTest {
                         bodyPart.getInputStream(), publisher.getDescriptor().getCharset())
                 .replace("\r", "");
         assertEquals("Boom goes the dynamite.", plainText, "Body content should match the configured trigger content");
+    }
+
+    @Test
+    @Issue("1614")
+    void requesterFallsBackToUpstreamBuildUser() throws Exception {
+        createUser("alice-upstream");
+
+        FreeStyleBuild original =
+                project.scheduleBuild2(0, new UserIdCause("alice-upstream")).get();
+
+        j.assertBuildStatusSuccess(original);
+
+        EmailType email = new EmailType();
+        email.addRecipientProvider(new RequesterRecipientProvider());
+
+        SuccessTrigger trigger = new SuccessTrigger(
+                recProviders,
+                "$DEFAULT_RECIPIENTS",
+                "$DEFAULT_REPLYTO",
+                "$DEFAULT_SUBJECT",
+                "$DEFAULT_CONTENT",
+                "",
+                0,
+                "project");
+
+        trigger.setEmail(email);
+        publisher.getConfiguredTriggers().add(trigger);
+
+        FreeStyleBuild downstream = project.scheduleBuild2(0, new CauseAction(new Cause.UpstreamCause(original)))
+                .get();
+
+        j.assertBuildStatusSuccess(downstream);
+
+        assertEquals(1, Mailbox.get("alice-upstream@example.com").size());
+    }
+
+    @Test
+    @Issue("1614")
+    void requesterIsRebuildUserNotOriginalUser() throws Exception {
+        createUser("alice");
+        createUser("rahul");
+
+        FreeStyleBuild original =
+                project.scheduleBuild2(0, new UserIdCause("alice")).get();
+        j.assertBuildStatusSuccess(original);
+
+        EmailType email = new EmailType();
+        email.addRecipientProvider(new RequesterRecipientProvider());
+
+        SuccessTrigger trigger = new SuccessTrigger(
+                recProviders,
+                "$DEFAULT_RECIPIENTS",
+                "$DEFAULT_REPLYTO",
+                "$DEFAULT_SUBJECT",
+                "$DEFAULT_CONTENT",
+                "",
+                0,
+                "project");
+
+        trigger.setEmail(email);
+        publisher.getConfiguredTriggers().add(trigger);
+
+        FreeStyleBuild rebuild = project.scheduleBuild2(
+                        0, new CauseAction(new UserIdCause("rahul"), new Cause.UpstreamCause(original)))
+                .get();
+
+        j.assertBuildStatusSuccess(rebuild);
+
+        assertEquals(1, Mailbox.get("rahul@example.com").size());
+        assertEquals(0, Mailbox.get("alice@example.com").size());
+    }
+
+    private void createUser(String id) throws IOException {
+        User user = User.getById(id, true);
+        user.setFullName(id);
+        user.addProperty(new Mailer.UserProperty(id + "@example.com"));
     }
 
     @Test

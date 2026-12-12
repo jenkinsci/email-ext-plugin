@@ -35,6 +35,7 @@ public class RequesterRecipientProvider extends RecipientProvider {
             Set<InternetAddress> to,
             Set<InternetAddress> cc,
             Set<InternetAddress> bcc) {
+
         final class Debug implements RecipientProviderUtilities.IDebug {
             private final ExtendedEmailPublisherDescriptor descriptor =
                     Jenkins.get().getDescriptorByType(ExtendedEmailPublisherDescriptor.class);
@@ -46,13 +47,28 @@ public class RequesterRecipientProvider extends RecipientProvider {
                 descriptor.debug(logger, format, args);
             }
         }
+
         final Debug debug = new Debug();
-        // looking for Upstream build.
+
+        // Start with the current build.
         Run<?, ?> cur = context.getRun();
+
+        // First check whether the current build has its own requestor.
+        // This handles rebuilds started by a different user.
+        if (RecipientProviderUtilities.getUserTriggeringTheBuild(cur) != null) {
+            addUserTriggeringTheBuild(cur, to, cc, bcc, env, context, debug);
+            return;
+        }
+
+        // Looking for Upstream build.
+        // If there is no requestor on the current build,
+        // preserve the existing upstream build lookup.
         Cause.UpstreamCause upc = cur.getCause(Cause.UpstreamCause.class);
+
         while (upc != null) {
             // UpstreamCause.getUpStreamProject() returns the full name, so use getItemByFullName
             Job<?, ?> p = (Job<?, ?>) Jenkins.get().getItemByFullName(upc.getUpstreamProject());
+
             if (p == null) {
                 context.getListener()
                         .getLogger()
@@ -60,15 +76,19 @@ public class RequesterRecipientProvider extends RecipientProvider {
                                 "There is a break in the project linkage, could not retrieve upstream project information");
                 break;
             }
+
             cur = p.getBuildByNumber(upc.getUpstreamBuild());
+
             if (cur == null) {
                 context.getListener()
                         .getLogger()
                         .print("There is a break in the build linkage, could not retrieve upstream build information");
                 break;
             }
+
             upc = cur.getCause(Cause.UpstreamCause.class);
         }
+
         addUserTriggeringTheBuild(cur, to, cc, bcc, env, context, debug);
     }
 
