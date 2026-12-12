@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import jenkins.model.Jenkins;
 import net.sf.json.JSONObject;
+import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.plugins.scriptsecurity.sandbox.whitelists.Whitelisted;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.Stapler;
@@ -154,6 +155,12 @@ public abstract class EmailTrigger implements Describable<EmailTrigger>, Extensi
 
     public String getInlineAttachmentsPattern() {
         return email.getInlineAttachmentsPattern();
+    }
+
+    /** Returns true if this trigger carries a non-blank attachment or inline-attachment pattern. */
+    public boolean hasAttachmentPattern() {
+        return StringUtils.isNotBlank(email.getAttachmentsPattern())
+                || StringUtils.isNotBlank(email.getInlineAttachmentsPattern());
     }
 
     @DataBoundSetter

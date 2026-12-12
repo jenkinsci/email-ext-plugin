@@ -81,6 +81,7 @@ public class EmailRecipientUtils {
             }
 
             for (InternetAddress address : internetAddresses) {
+                boolean addressMutated = false;
                 if (!address.getAddress().contains("@")) {
                     User u = User.get(address.getAddress(), false, Collections.emptyMap());
                     String userEmail;
@@ -90,12 +91,22 @@ public class EmailRecipientUtils {
                             // if configured user email does not have @domain prefix, then default prefix will be added
                             // on next step
                             address.setAddress(userEmail);
+                            addressMutated = true;
                         }
                     }
                 }
 
-                if (!address.getAddress().contains("@") && defaultSuffix != null && defaultSuffix.contains("@")) {
+                boolean suffixExpansionPending =
+                        !address.getAddress().contains("@") && defaultSuffix != null && defaultSuffix.contains("@");
+                if (suffixExpansionPending) {
                     address.setAddress(address.getAddress() + defaultSuffix);
+                    addressMutated = true;
+                }
+
+                // setAddress() is a plain field write with no CRLF check; validate() calls
+                // checkAddress(this.address) on the raw stored value to catch injected control characters.
+                if (addressMutated) {
+                    address.validate();
                 }
 
                 if (address.getPersonal() != null) {
@@ -208,7 +219,14 @@ public class EmailRecipientUtils {
                 String check = tokens.nextToken().trim();
                 descriptor.debug(
                         listener.getLogger(), "Checking '%s' against '%s' to see if they are allowed", userName, check);
-                if (userName.endsWith(check)) {
+
+                boolean allowed;
+                allowed = check.startsWith("@")
+                        // Exact domain
+                        ? userName.endsWith(check)
+                        // Exact domain or sub-domain
+                        : (userName.endsWith("@" + check) || userName.endsWith("." + check));
+                if (allowed) {
                     return true;
                 }
             }

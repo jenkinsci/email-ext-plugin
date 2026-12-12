@@ -4,15 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import hudson.model.Descriptor;
+import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
 import hudson.model.Item;
 import hudson.model.User;
@@ -22,6 +25,7 @@ import hudson.plugins.emailext.ExtendedEmailPublisherDescriptor;
 import hudson.plugins.emailext.plugins.EmailTrigger;
 import hudson.plugins.emailext.plugins.EmailTriggerDescriptor;
 import hudson.plugins.emailext.plugins.trigger.AlwaysTrigger;
+import hudson.plugins.emailext.plugins.trigger.ScriptTrigger;
 import hudson.security.ACL;
 import hudson.security.ACLContext;
 import hudson.tasks.ArtifactArchiver;
@@ -29,16 +33,24 @@ import hudson.tasks.Mailer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 import jenkins.model.Jenkins;
 import net.sf.json.JSONObject;
+import org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SecureGroovyScript;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import org.jvnet.mock_javamail.Mailbox;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
 import org.mockito.MockedStatic;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * Tests the class {@link EmailExtWatchAction}.
@@ -61,7 +73,10 @@ class EmailExtWatchActionTest {
         j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
                 .grant(Jenkins.READ, Item.READ)
                 .everywhere()
-                .to("alice"));
+                .to("alice")
+                .grant(Jenkins.READ, Item.READ, Item.WORKSPACE)
+                .everywhere()
+                .to("bob"));
     }
 
     /**
@@ -120,8 +135,7 @@ class EmailExtWatchActionTest {
         assertEquals("Extended Email Job Watching", descriptor.getDisplayName());
 
         EmailExtWatchAction.UserProperty prop = (EmailExtWatchAction.UserProperty) descriptor.newInstance((User) null);
-        assertNotNull(prop);
-        assertTrue(prop.getTriggers().isEmpty());
+        assertNull(prop);
 
         List<EmailTrigger> triggers = new ArrayList<>();
         triggers.add(new AlwaysTrigger(Collections.emptyList(), "", "", "", "", "", 0, ""));
@@ -132,14 +146,13 @@ class EmailExtWatchActionTest {
         prop.setProjectName("another-project");
         assertEquals("another-project", prop.getProjectName());
 
+        // SECURITY-3819: newInstance(StaplerRequest2, JSONObject) -- the overload Jenkins core calls
+        // for the generic /user/<id>/account/configSubmit endpoint -- must never create or replace
+        // this property. See testUserPropertyDescriptorNewInstance_AlwaysReturnsNull below.
         StaplerRequest2 req = mock(StaplerRequest2.class);
         JSONObject json = new JSONObject();
-        when(req.bindJSONToList(EmailTrigger.class, json)).thenReturn(triggers);
-        EmailExtWatchAction.UserProperty prop2 = descriptor.newInstance(req, json);
-        assertEquals(1, prop2.getTriggers().size());
-
-        EmailExtWatchAction.UserProperty prop3 = descriptor.newInstance((StaplerRequest2) null, json);
-        assertTrue(prop3.getTriggers().isEmpty());
+        assertNull(descriptor.newInstance(req, json));
+        assertNull(descriptor.newInstance((StaplerRequest2) null, json));
     }
 
     @Test
@@ -438,6 +451,222 @@ class EmailExtWatchActionTest {
             assertNotNull(userProp);
             assertTrue(userProp.getTriggers().isEmpty());
             verify(rsp).sendRedirect(project.getAbsoluteUrl());
+        }
+    }
+
+    /**
+     * SECURITY-3819: {@code EmailExtWatchAction.UserProperty} has no config UI, so it must never be
+     * possible to create or replace it through the generic {@code /user/<id>/account/configSubmit}
+     * endpoint -- only through the restricted {@link EmailExtWatchAction#doConfigSubmit}. Jenkins core
+     * ({@code hudson.model.userproperty.UserPropertyCategoryAction#doConfigSubmit}, via either {@code
+     * UserPropertyDescriptor#newInstance(StaplerRequest2, JSONObject)} directly when the user has no
+     * existing property, or {@code hudson.model.UserProperty#reconfigure} -> {@code newInstance} when
+     * they already have one) calls this exact overload for that endpoint either way. Returning {@code
+     * null} makes core simply omit this property from the submitted list, and {@code
+     * User#addProperties} leaves anything omitted untouched.
+     */
+    @Test
+    @Issue("SECURITY-3819")
+    void testUserPropertyDescriptorNewInstance_AlwaysReturnsNull() throws Exception {
+        EmailExtWatchAction.UserProperty.DescriptorImpl descriptor =
+                new EmailExtWatchAction.UserProperty.DescriptorImpl();
+
+        List<EmailTrigger> triggers = new ArrayList<>();
+        triggers.add(new AlwaysTrigger(Collections.emptyList(), "", "", "", "", "", 0, ""));
+
+        StaplerRequest2 req = mock(StaplerRequest2.class);
+        JSONObject json = new JSONObject();
+
+        assertNull(descriptor.newInstance(req, json));
+        assertNull(descriptor.newInstance((StaplerRequest2) null, json));
+        // The submitted JSON must never even be bound, watchable or not.
+        verifyNoInteractions(req);
+    }
+
+    /**
+     * SECURITY-3819 regression test: a user who is watching a job (added to {@link
+     * EmailExtWatchJobProperty}'s watcher list via the legitimate, restricted watch flow) attempts to
+     * plant a {@link ScriptTrigger} (deliberately not {@code isWatchable()}) with an attacker-controlled
+     * recipient and a malicious sandboxed Groovy script on their {@link EmailExtWatchAction.UserProperty}
+     * by hand-crafting JSON for the generic account config submit handler -- mirroring the raw {@code
+     * POST .../account/configSubmit} request from the JIRA repro steps. The attempt must be rejected
+     * (see {@link #testUserPropertyDescriptorNewInstance_AlwaysReturnsNull}), the user's legitimate
+     * watch state must be left untouched, and the next build of the watched job must not run the
+     * attacker's script or email the attacker.
+     */
+    @Test
+    @Issue("SECURITY-3819")
+    void testMaliciousUnwatchableTriggerIsRejectedAndDoesNotExecute() throws Exception {
+        setupWatchingEnabled(true);
+        // ScriptTrigger has no UI path to watching, so it must be registered manually, same as
+        // setupWatchingEnabled() already does for AlwaysTrigger.
+        j.jenkins.getExtensionList(Descriptor.class).add(0, new ScriptTrigger.DescriptorImpl());
+
+        ExtendedEmailPublisher publisher = new ExtendedEmailPublisher();
+        publisher.setDefaultSubject("$DEFAULT_SUBJECT");
+        publisher.setDefaultContent("$DEFAULT_CONTENT");
+        publisher.setAttachmentsPattern("");
+        publisher.setRecipientList("$DEFAULT_RECIPIENTS");
+        publisher.setReplyTo("$DEFAULT_REPLYTO");
+        project.getPublishersList().add(publisher);
+
+        User user = User.getById("alice", true);
+        try (ACLContext ctx = ACL.as(user)) {
+            Mailer.UserProperty mailerProp = new Mailer.UserProperty("alice@example.com");
+            user.addProperty(mailerProp);
+
+            // Step 1: alice legitimately watches the job through the restricted
+            // /job/NAME/emailExtWatch endpoint with a normal, watchable AlwaysTrigger. This is
+            // required to add her to EmailExtWatchJobProperty#watchers.
+            StaplerRequest2 legitReq = mock(StaplerRequest2.class);
+            StaplerResponse2 legitRsp = mock(StaplerResponse2.class);
+            JSONObject legitForm = new JSONObject();
+            when(legitReq.getSubmittedForm()).thenReturn(legitForm);
+            List<EmailTrigger> legitTriggers = new ArrayList<>();
+            legitTriggers.add(new AlwaysTrigger(Collections.emptyList(), "", "", "", "", "", 0, ""));
+            when(legitReq.bindJSONToList(EmailTrigger.class, legitForm.get("triggers")))
+                    .thenReturn(legitTriggers);
+            action.doConfigSubmit(legitReq, legitRsp);
+            assertTrue(action.getJobProperty().isWatching(user));
+
+            // Step 2: the attacker (alice) crafts JSON targeting the generic
+            // /user/alice/account/configSubmit endpoint, i.e. calls the same
+            // UserPropertyDescriptor#newInstance overload Jenkins core would.
+            EmailExtWatchAction.UserProperty.DescriptorImpl userPropDescriptor =
+                    new EmailExtWatchAction.UserProperty.DescriptorImpl();
+
+            ScriptTrigger maliciousTrigger = new ScriptTrigger(
+                    Collections.emptyList(),
+                    "attacker@example.org",
+                    "",
+                    "$DEFAULT_SUBJECT",
+                    "$DEFAULT_CONTENT",
+                    "",
+                    0,
+                    "default",
+                    new SecureGroovyScript("out.println('PWNED-BY-WATCHER'); return true", true, null));
+
+            StaplerRequest2 attackReq = mock(StaplerRequest2.class);
+            JSONObject attackJson = new JSONObject();
+            when(attackReq.bindJSONToList(EmailTrigger.class, attackJson)).thenReturn(List.of(maliciousTrigger));
+
+            EmailExtWatchAction.UserProperty maliciousProp = userPropDescriptor.newInstance(attackReq, attackJson);
+            assertNull(maliciousProp, "the account config endpoint must never be able to set this property");
+
+            // Mirrors hudson.model.userproperty.UserPropertyCategoryAction#doConfigSubmit /
+            // User#addProperties: a null result is simply omitted from the submitted properties,
+            // leaving the property alice already has (from step 1) completely untouched.
+            EmailExtWatchAction.UserProperty stored = user.getProperty(EmailExtWatchAction.UserProperty.class);
+            assertNotNull(stored);
+            assertEquals(1, stored.getTriggers().size());
+            assertEquals(AlwaysTrigger.class, stored.getTriggers().get(0).getClass());
+
+            // Step 3: build the job alice is watching. Only the legitimate AlwaysTrigger fires; the
+            // malicious script was never persisted, so it never runs and no mail reaches the attacker.
+            Mailbox.clearAll();
+            FreeStyleBuild build = j.buildAndAssertSuccess(project);
+            assertFalse(build.getLog(100).stream().anyMatch(line -> line.contains("PWNED-BY-WATCHER")));
+
+            assertEquals(0, Mailbox.get("attacker@example.org").size());
+        }
+    }
+
+    @Test
+    @Issue("SECURITY-3819")
+    void testMaliciousTriggerAreRemoved() throws Exception {
+        setupWatchingEnabled(true);
+        j.jenkins.getExtensionList(Descriptor.class).add(0, new ScriptTrigger.DescriptorImpl());
+
+        ExtendedEmailPublisher publisher = new ExtendedEmailPublisher();
+        publisher.setDefaultSubject("$DEFAULT_SUBJECT");
+        publisher.setDefaultContent("$DEFAULT_CONTENT");
+        publisher.setAttachmentsPattern("");
+        publisher.setRecipientList("$DEFAULT_RECIPIENTS");
+        publisher.setReplyTo("$DEFAULT_REPLYTO");
+        project.getPublishersList().add(publisher);
+
+        User user = User.getById("alice", true);
+        try (ACLContext ctx = ACL.as(user)) {
+            Mailer.UserProperty mailerProp = new Mailer.UserProperty("alice@example.com");
+            user.addProperty(mailerProp);
+            action.startWatching();
+            assertTrue(action.getJobProperty().isWatching(user));
+
+            ScriptTrigger unwatchableTrigger = new ScriptTrigger(
+                    Collections.emptyList(),
+                    "attacker@example.org",
+                    "",
+                    "$DEFAULT_SUBJECT",
+                    "$DEFAULT_CONTENT",
+                    "",
+                    0,
+                    "default",
+                    new SecureGroovyScript("out.println('PWNED-BY-WATCHER'); return true", true, null));
+            AlwaysTrigger watchableTrigger =
+                    new AlwaysTrigger(Collections.emptyList(), "attacker@example.org", "", "", "", "", 0, "");
+
+            user.addProperty(new EmailExtWatchAction.UserProperty(
+                    project.getFullName(), List.of(unwatchableTrigger, watchableTrigger)));
+
+            Mailbox.clearAll();
+            FreeStyleBuild build = j.buildAndAssertSuccess(project);
+            List<String> log = build.getLog(100);
+            assertFalse(log.stream().anyMatch(line -> line.contains("PWNED-BY-WATCHER")));
+            assertTrue(log.stream().anyMatch(line -> line.contains("Email was triggered for watcher 'alice'")));
+
+            assertEquals(0, Mailbox.get("attacker@example.org").size());
+        }
+    }
+
+    /**
+     * {username, attachmentsPattern, inlineAttachmentsPattern, expectAllowed}. Only "bob" has
+     * {@code Item.WORKSPACE}; "alice" has {@code Item.READ} only (see {@link #setUp}).
+     */
+    private static Stream<Arguments> attachmentsPatternPermissionCases() {
+        return Stream.of(
+                Arguments.of("alice", "", "", true),
+                Arguments.of("alice", "**", "", false),
+                Arguments.of("alice", "", "**", false),
+                Arguments.of("bob", "**", "", true),
+                Arguments.of("bob", "", "**", true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("attachmentsPatternPermissionCases")
+    @Issue("SECURITY-4149")
+    void testDoConfigSubmit_AttachmentsPatternRequiresWorkspace(
+            String username, String attachmentsPattern, String inlineAttachmentsPattern, boolean expectAllowed)
+            throws Exception {
+        setupWatchingEnabled(true);
+
+        User user = User.getById(username, true);
+        try (ACLContext ctx = ACL.as(user)) {
+            user.addProperty(new Mailer.UserProperty(username + "@example.com"));
+
+            StaplerRequest2 req = mock(StaplerRequest2.class);
+            StaplerResponse2 rsp = mock(StaplerResponse2.class);
+            JSONObject form = new JSONObject();
+            when(req.getSubmittedForm()).thenReturn(form);
+
+            List<EmailTrigger> triggers = new ArrayList<>();
+            EmailTrigger trigger =
+                    new AlwaysTrigger(Collections.emptyList(), "", "", "", "", attachmentsPattern, 0, "");
+            if (!inlineAttachmentsPattern.isEmpty()) {
+                trigger.setInlineAttachmentsPattern(inlineAttachmentsPattern);
+            }
+            triggers.add(trigger);
+            when(req.bindJSONToList(EmailTrigger.class, form.get("triggers"))).thenReturn(triggers);
+
+            if (expectAllowed) {
+                action.doConfigSubmit(req, rsp);
+                assertTrue(action.isWatching(user));
+                verify(rsp).sendRedirect(project.getAbsoluteUrl());
+            } else {
+                assertThrows(AccessDeniedException.class, () -> action.doConfigSubmit(req, rsp));
+                assertFalse(action.isWatching(user));
+                EmailExtWatchAction.UserProperty userProp = user.getProperty(EmailExtWatchAction.UserProperty.class);
+                assertTrue(userProp == null || userProp.getTriggers().isEmpty());
+            }
         }
     }
 }
