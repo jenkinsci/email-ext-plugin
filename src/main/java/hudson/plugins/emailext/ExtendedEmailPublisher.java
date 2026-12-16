@@ -211,7 +211,7 @@ public class ExtendedEmailPublisher extends Notifier {
     /**
      * True to attach the log from the build to the email.
      *
-     * @deprecated Use {@link #isAttachBuildLog()} and its setter. The field is public only for plugins that still use it.
+     * @deprecated Use {@link #getAttachBuildLog()} and {@link #setAttachBuildLog(boolean)}. The field is public only for plugins that still use it.
      */
     @Deprecated
     @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
@@ -220,7 +220,7 @@ public class ExtendedEmailPublisher extends Notifier {
     /**
      * True to compress the log from the build before attaching to the email
      *
-     * @deprecated Use {@link #isCompressBuildLog()} and its setter. The field is public only for plugins that still use it.
+     * @deprecated Use {@link #setCompressBuildLog(boolean)}. The field is public only for plugins that still use it.
      */
     @Deprecated
     @SuppressFBWarnings(value = "PA_PUBLIC_PRIMITIVE_ATTRIBUTE", justification = "public for binary compatibility")
@@ -507,16 +507,8 @@ public class ExtendedEmailPublisher extends Notifier {
         this.attachmentsPattern = attachmentsPattern;
     }
 
-    public boolean isAttachBuildLog() {
-        return attachBuildLog;
-    }
-
     public void setAttachBuildLog(boolean attachBuildLog) {
         this.attachBuildLog = attachBuildLog;
-    }
-
-    public boolean isCompressBuildLog() {
-        return compressBuildLog;
     }
 
     public void setCompressBuildLog(boolean compressBuildLog) {

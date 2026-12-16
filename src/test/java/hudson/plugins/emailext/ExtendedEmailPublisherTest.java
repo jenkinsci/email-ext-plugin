@@ -2244,8 +2244,8 @@ class ExtendedEmailPublisherTest {
         assertEquals("*.png", pub.getInlineAttachmentsPattern());
         assertEquals("presend", pub.getPresendScript());
         assertEquals("postsend", pub.getPostsendScript());
-        assertTrue(pub.isAttachBuildLog());
-        assertTrue(pub.isCompressBuildLog());
+        assertEquals(2, pub.getAttachBuildLog());
+        assertTrue(pub.compressBuildLog);
         assertEquals("replyto@example.com", pub.getReplyTo());
         assertEquals("from@example.com", pub.getFrom());
         assertTrue(pub.isSaveOutput());
@@ -2258,10 +2258,10 @@ class ExtendedEmailPublisherTest {
         assertEquals("text/plain", pub.getContentType());
 
         pub.setAttachBuildLog(false);
-        assertFalse(pub.isAttachBuildLog());
+        assertEquals(0, pub.getAttachBuildLog());
 
         pub.setCompressBuildLog(false);
-        assertFalse(pub.isCompressBuildLog());
+        assertFalse(pub.compressBuildLog);
 
         pub.setDisabled(false);
         assertFalse(pub.isDisabled());
