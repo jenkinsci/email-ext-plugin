@@ -7,6 +7,7 @@ import hudson.model.TaskListener;
 import hudson.plugins.emailext.plugins.EmailToken;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -43,7 +44,9 @@ public class TemplateContent extends AbstractEvalContent {
 
         try {
             if (!StringUtils.isEmpty(file)) {
-                result = IOUtils.toString(getFileInputStream(run, workspace, file, ".txt"), StandardCharsets.UTF_8);
+                try (InputStream inputStream = getFileInputStream(run, workspace, file, ".txt")) {
+                    result = IOUtils.toString(inputStream, StandardCharsets.UTF_8);
+                }
             }
         } catch (FileNotFoundException e) {
             String missingFileError = generateMissingFile("Plain Text", file);
