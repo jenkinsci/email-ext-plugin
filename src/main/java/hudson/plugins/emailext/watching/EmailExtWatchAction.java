@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import jenkins.model.Jenkins;
+import jenkins.model.experimentalflags.UserExperimentalFlag;
 import net.sf.json.JSONObject;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
@@ -104,10 +105,32 @@ public class EmailExtWatchAction implements Action {
         this.project = project;
     }
 
+    /**
+     * On the new job page the action is in the app bar, so it has an icon there when the current user can watch the
+     * job. The classic job page links to it from {@code jobMain.groovy} instead.
+     */
     @Override
     public String getIconFileName() {
+        if (isNewJobPage()
+                && User.current() != null
+                && Jenkins.get()
+                        .getDescriptorByType(ExtendedEmailPublisherDescriptor.class)
+                        .isWatchingEnabled()
+                && project.hasPermission(Item.READ)) {
+            return "symbol-notifications";
+        }
         return null;
     }
+
+    private static boolean isNewJobPage() {
+        return UserExperimentalFlag.all().stream()
+                .filter(flag -> NEW_JOB_PAGE_FLAG.equals(flag.getFlagKey()))
+                .findFirst()
+                .map(flag -> Boolean.TRUE.equals(flag.getFlagValue()))
+                .orElse(false);
+    }
+
+    private static final String NEW_JOB_PAGE_FLAG = "new-job-page.flag";
 
     @Override
     public String getDisplayName() {
