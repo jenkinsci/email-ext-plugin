@@ -117,7 +117,7 @@ public class EmailExtWatchAction implements Action {
                         .getDescriptorByType(ExtendedEmailPublisherDescriptor.class)
                         .isWatchingEnabled()
                 && project.hasPermission(Item.READ)) {
-            return "/plugin/email-ext/images/add-watch.svg";
+            return "symbol-notifications";
         }
         return null;
     }

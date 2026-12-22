@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -58,7 +57,7 @@ class EmailExtWatchActionPageTest {
         System.setProperty(NEW_JOB_PAGE, "true");
 
         try (ACLContext ignored = ACL.as(User.getById("alice", false))) {
-            assertThat(project.getAction(EmailExtWatchAction.class).getIconFileName(), notNullValue());
+            assertThat(project.getAction(EmailExtWatchAction.class).getIconFileName(), is("symbol-notifications"));
         }
 
         HtmlPage page = goTo();
